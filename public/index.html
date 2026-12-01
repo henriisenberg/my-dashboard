@@ -46,7 +46,8 @@ header h1 { margin: 0; font-size: 1.25rem; }
   white-space: nowrap;
   pointer-events: none;
 }
-#settings-btn {
+.header-actions { display: flex; align-items: center; gap: 0.4rem; }
+#fullscreen-btn, #settings-btn {
   background: var(--accent);
   color: white;
   border: none;
@@ -55,6 +56,7 @@ header h1 { margin: 0; font-size: 1.25rem; }
   cursor: pointer;
   font-size: 0.9rem;
 }
+#fullscreen-btn { background: #334155; }
 .dashboard {
   flex: 1;
   min-height: 0;
@@ -227,6 +229,7 @@ img.thumb-wait { visibility: hidden; }
   .wx-card { padding: 0.25rem 0.05rem; }
   .wx-card .wx-icon { font-size: 1rem; }
 }
+.wx-svg { width: 1.25em; height: 1.25em; display: inline-block; vertical-align: -0.2em; }
 @container widget (min-width: 560px) {
   .item { font-size: 1.02rem; }
   .weather-main { font-size: 2.5rem; }
@@ -433,7 +436,10 @@ footer { text-align: center; font-size: 0.7rem; opacity: 0.5; padding: 0.2rem; f
 <header>
   <h1>News Dashboard</h1>
   <div id="clock"></div>
-  <button id="settings-btn">⚙️ Settings</button>
+  <div class="header-actions">
+    <button id="fullscreen-btn" type="button" title="Full screen">⛶ Full screen</button>
+    <button id="settings-btn">⚙️ Settings</button>
+  </div>
 </header>
 <main class="dashboard" id="dashboard">
   <section class="panel" id="news-panel">
@@ -492,7 +498,7 @@ footer { text-align: center; font-size: 0.7rem; opacity: 0.5; padding: 0.2rem; f
     <div class="panel-content" id="motive-content"><div class="loading">Loading…</div></div>
   </section>
 </main>
-<footer>v115 · Weather data by <a href="https://open-meteo.com/" target="_blank" style="color:inherit">Open-Meteo</a> · Home station via Ambient Weather · Stocks via Yahoo Finance · Earnings via Nasdaq · Business news via CNBC · Sports via ESPN</footer>
+<footer>v118 · Weather data by <a href="https://open-meteo.com/" target="_blank" style="color:inherit">Open-Meteo</a> · Home station via Ambient Weather · Stocks via Yahoo Finance · Earnings via Nasdaq · Business news via CNBC · Sports via ESPN</footer>
 
 <div id="settings-modal" class="modal hidden">
   <div class="modal-content">
@@ -2144,11 +2150,19 @@ function weatherCodeToIcon(code) {
   if (code === 0) return '☀️';
   if (code <= 3) return '⛅';
   if (code <= 48) return '🌫️';
-  if (code <= 57) return '🌦️';
-  if (code <= 67) return '🌧️';
+  const cloud = `<g fill="#f8fafc"><circle cx="12.5" cy="14.5" r="5"/><circle cx="18.6" cy="13.4" r="6.1"/><circle cx="23.4" cy="16.6" r="4.1"/><rect x="9.2" y="14.2" width="15.2" height="5.6" rx="2.2"/></g>`;
+  const drops = (lines) => `<g fill="none" stroke="#e0f2fe" stroke-width="2.15" stroke-linecap="round">${lines}</g>`;
+  const svg = (body) => `<svg class="wx-svg" viewBox="0 0 32 32" aria-hidden="true">${body}</svg>`;
+  if (code <= 57) return svg(cloud + drops('<path d="M12 22.4l-1.3 3.2"/><path d="M18.5 22.4l-1.3 3.2"/>'));
+  if (code <= 67 || (code >= 80 && code <= 82)) {
+    const heavy = code === 65 || code === 82;
+    const marks = heavy
+      ? '<path d="M10 22.2l-1.7 4.6"/><path d="M15 22.2l-1.7 4.6"/><path d="M20 22.2l-1.7 4.6"/><path d="M25 22.2l-1.7 4.6"/>'
+      : '<path d="M11 22.2l-1.6 4.4"/><path d="M16.5 22.2l-1.6 4.4"/><path d="M22 22.2l-1.6 4.4"/>';
+    return svg(cloud + drops(marks));
+  }
   if (code <= 77) return '❄️';
-  if (code <= 82) return '🌧️';
-  return '⛈️';
+  return svg(cloud + drops('<path d="M10 23l-1.4 3.6"/><path d="M22.5 23l-1.4 3.6"/>') + '<path fill="#fde68a" d="M17.2 13.2l-3.4 6.1h2.6l-.8 5.4 4.6-7.2h-2.7z"/>');
 }
 
 function moonInfo(date, apiPhase) {
@@ -2343,8 +2357,11 @@ async function loadStocks(quiet) {
       const prev = meta.chartPreviousClose || meta.previousClose || price;
       const change = price - prev;
       const pct = prev ? (change / prev * 100) : 0;
-      const closes = result.indicators?.quote?.[0]?.close?.filter(c => c != null) || [];
-      return { symbol: sym, price, change, pct, name: meta.shortName || sym, closes };
+      const quote = result.indicators?.quote?.[0] || {};
+      const closes = (quote.close || []).filter(c => c != null);
+      const opens = (quote.open || []).filter(c => c != null);
+      const open = opens.length ? opens[0] : (closes[0] ?? price);
+      return { symbol: sym, price, change, pct, name: meta.shortName || sym, closes, open };
     } catch (e) {
       if (!logged) {
         console.warn('Stock quote failed', sym, e.message || e);
@@ -2365,6 +2382,41 @@ async function loadStocks(quiet) {
   }
 }
 
+function stockSpark(closes, openPrice) {
+  const vals = closes.filter(c => c != null);
+  if (vals.length < 2) return '';
+  const open = Number.isFinite(openPrice) ? openPrice : vals[0];
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const range = max - min || 1;
+  const xy = (i, c) => [(i / (vals.length - 1)) * 100, 46 - ((c - min) / range) * 40];
+  const above = c => c >= open;
+  const green = [];
+  const red = [];
+  let run = [xy(0, vals[0])];
+  let runAbove = above(vals[0]);
+  for (let i = 1; i < vals.length; i++) {
+    const prev = vals[i - 1];
+    const cur = vals[i];
+    const curAbove = above(cur);
+    if (curAbove === runAbove) {
+      run.push(xy(i, cur));
+      continue;
+    }
+    const delta = cur - prev;
+    const t = delta ? (open - prev) / delta : 1;
+    const x = ((i - 1) + t) / (vals.length - 1) * 100;
+    const y = 46 - ((open - min) / range) * 40;
+    run.push([x, y]);
+    (runAbove ? green : red).push(run);
+    run = [[x, y], xy(i, cur)];
+    runAbove = curAbove;
+  }
+  (runAbove ? green : red).push(run);
+  const lines = (runs, color) => runs.map(points => `<polyline fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${points.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}"/>`).join('');
+  return `<svg class="spark" viewBox="0 0 100 52" preserveAspectRatio="none">${lines(red, '#ef4444')}${lines(green, '#10b981')}</svg>`;
+}
+
 function renderStocks() {
   const el = document.getElementById('stocks-content');
   if (!stockItems.length) {
@@ -2382,17 +2434,7 @@ function renderStocks() {
     const cls = s.change >= 0 ? 'change-up' : 'change-down';
     const sign = s.change >= 0 ? '+' : '';
     let spark = '';
-    if (s.closes && s.closes.length > 2) {
-      const min = Math.min(...s.closes);
-      const max = Math.max(...s.closes);
-      const range = max - min || 1;
-      const points = s.closes.map((c, i) => {
-        const x = (i / (s.closes.length - 1)) * 100;
-        const y = 46 - ((c - min) / range) * 40;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(' ');
-      spark = `<svg class="spark" viewBox="0 0 100 52" preserveAspectRatio="none"><polyline fill="none" stroke="${s.change >= 0 ? '#10b981' : '#ef4444'}" stroke-width="2" vector-effect="non-scaling-stroke" points="${points}"/></svg>`;
-    }
+    if (s.closes && s.closes.length > 2) spark = stockSpark(s.closes, s.open);
     return `<div class="item stock-row">
       <div class="stock-label"><strong>${s.symbol}</strong> $${s.price.toFixed(2)}
       <span class="${cls}"> ${sign}${s.change.toFixed(2)} (${sign}${s.pct.toFixed(2)}%)</span></div>
@@ -3249,6 +3291,26 @@ document.addEventListener('click', e => {
   jumpRotation(dot.dataset.rot, dot.dataset.start);
 });
 document.getElementById('settings-btn').addEventListener('click', openSettings);
+function syncFullscreenButton() {
+  const btn = document.getElementById('fullscreen-btn');
+  const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  btn.textContent = on ? '⛶ Exit full screen' : '⛶ Full screen';
+  btn.title = on ? 'Exit full screen' : 'Full screen';
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+document.getElementById('fullscreen-btn').addEventListener('click', async () => {
+  const root = document.documentElement;
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else if (root.requestFullscreen) await root.requestFullscreen();
+    else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+  } catch (e) {}
+  syncFullscreenButton();
+});
+document.addEventListener('fullscreenchange', syncFullscreenButton);
+document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
 let dragRow = null;
 function clearDropMarks() {
   document.querySelectorAll('#widget-settings .drop-before, #widget-settings .drop-after').forEach(el => {
