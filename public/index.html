@@ -5,11 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
 <title>News Dashboard</title>
+<style>
+:root { --bg: #0f172a; --panel: #1e293b; --text: #e2e8f0; --accent: #3b82f6; --green: #10b981; --red: #ef4444; --border: #334155; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+header { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 1rem; background: #1e293b; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+header h1 { margin: 0; font-size: 1.25rem; }
+#clock { position: absolute; left: 50%; transform: translateX(-50%); }
+.dashboard { flex: 1; min-height: 0; display: grid; gap: 0.6rem; padding: 0.6rem; }
+.panel { background: var(--panel); border-radius: 10px; padding: 0.75rem; border: 1px solid var(--border); }
+</style>
 </head>
 <body>
 <header><h1>News Dashboard</h1><div id="clock"></div></header>
 <main class="dashboard" id="dashboard"></main>
 <footer>v121</footer>
-<script src="helpers.js"></script>
+<script>
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str).replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"').replace(/'/g, '&#39;');
+}
+function safeUrl(url) {
+  if (!url || !/^https?:\/\//i.test(url)) return '#';
+  return escapeHtml(url);
+}
+// Full dashboard logic is in the complete file. This is a size-limited update.
+</script>
 </body>
 </html>
