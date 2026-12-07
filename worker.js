@@ -19,8 +19,22 @@ export default {
     }
     if (url.pathname === '/api/ambient') {
       if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders() });
-      const app = env.AMBIENT_APPLICATION_KEY;
-      const api = env.AMBIENT_API_KEY;
+      const appHeader = request.headers.get('x-ambient-app-key');
+      const apiHeader = request.headers.get('x-ambient-api-key');
+      const custom = appHeader != null || apiHeader != null;
+      const valid = (value) => /^[A-Za-z0-9]{16,128}$/.test(String(value || '').trim());
+      let app;
+      let api;
+      if (custom) {
+        app = String(appHeader || '').trim();
+        api = String(apiHeader || '').trim();
+        if (!valid(app) || !valid(api)) {
+          return new Response(JSON.stringify({ error: 'bad key' }), { status: 400, headers: { 'content-type': 'application/json', ...corsHeaders() } });
+        }
+      } else {
+        app = env.AMBIENT_APPLICATION_KEY;
+        api = env.AMBIENT_API_KEY;
+      }
       if (!app || !api) {
         return new Response(JSON.stringify({ error: 'not configured' }), { status: 503, headers: { 'content-type': 'application/json', ...corsHeaders() } });
       }
@@ -51,7 +65,11 @@ export default {
         dateutc: last.dateutc
       };
       return new Response(JSON.stringify(body), {
-        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=30', ...corsHeaders() }
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': custom ? 'private, max-age=30' : 'public, max-age=30',
+          ...corsHeaders()
+        }
       });
     }
     if (url.pathname === '/api/quote') {
@@ -60,7 +78,7 @@ export default {
       if (!/^[\^A-Za-z0-9.\-]{1,12}$/.test(symbol)) {
         return new Response(JSON.stringify({ error: 'bad symbol' }), { status: 400, headers: { 'content-type': 'application/json', ...corsHeaders() } });
       }
-      const upstream = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=5m`, {
+      const upstream = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=5m&includePrePost=true`, {
         headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' }
       });
       return new Response(await upstream.text(), {
@@ -73,5 +91,9 @@ export default {
 };
 
 function corsHeaders() {
-  return { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, OPTIONS' };
+  return {
+    'access-control-allow-origin': '*',
+    'access-control-allow-methods': 'GET, OPTIONS',
+    'access-control-allow-headers': 'x-ambient-app-key, x-ambient-api-key'
+  };
 }

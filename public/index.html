@@ -217,6 +217,7 @@ img.thumb-wait { visibility: hidden; }
 .earn-legend { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 0.15rem; font-size: 0.68rem; opacity: 0.85; padding-top: 0.28rem; }
 .stock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.7rem; }
 .stock-label { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stock-session { display: inline-block; margin-left: 0.4rem; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.72; vertical-align: 1px; }
 .spark { flex: 0 0 clamp(6.25rem, 34%, 8.5rem); width: clamp(6.25rem, 34%, 8.5rem); height: 50px; max-width: 100%; margin-left: auto; display: block; }
 @container widget (max-width: 240px) {
   .spark { flex: 1 0 100%; width: 100%; height: 44px; margin-left: 0; }
@@ -498,7 +499,7 @@ footer { text-align: center; font-size: 0.7rem; opacity: 0.5; padding: 0.2rem; f
     <div class="panel-content" id="motive-content"><div class="loading">Loading…</div></div>
   </section>
 </main>
-<footer>v118 · Weather data by <a href="https://open-meteo.com/" target="_blank" style="color:inherit">Open-Meteo</a> · Home station via Ambient Weather · Stocks via Yahoo Finance · Earnings via Nasdaq · Business news via CNBC · Sports via ESPN</footer>
+<footer>v120 · Weather data by <a href="https://open-meteo.com/" target="_blank" style="color:inherit">Open-Meteo</a> · Home station via Ambient Weather · Stocks via Yahoo Finance · Earnings via Nasdaq · Business news via CNBC · Sports via ESPN</footer>
 
 <div id="settings-modal" class="modal hidden">
   <div class="modal-content">
@@ -535,6 +536,11 @@ footer { text-align: center; font-size: 0.7rem; opacity: 0.5; padding: 0.2rem; f
     <div class="checkbox-group" id="sportnews-feeds"></div>
     <label>Weather Location</label>
     <input type="text" id="weather-location" placeholder="City, e.g. Los Angeles">
+    <label>Ambient Weather application key</label>
+    <input type="password" id="ambient-app-key" autocomplete="off" spellcheck="false" placeholder="Leave blank for the default station">
+    <label>Ambient Weather API key</label>
+    <input type="password" id="ambient-api-key" autocomplete="off" spellcheck="false" placeholder="Leave blank for the default station">
+    <p class="hint">Both keys are on ambientweather.net under Account → API Keys. Leave them blank to use this dashboard’s station. Keys stay in this browser.</p>
     <label>Local News Location (defaults to weather location)</label>
     <input type="text" id="local-news-location" placeholder="City for local news">
     <label>International News Country</label>
@@ -615,6 +621,8 @@ const defaultSettings = {
   favoriteTeams: [],
   restLeagues: [],
   weatherLocation: 'Los Angeles',
+  ambientAppKey: '',
+  ambientApiKey: '',
   localNewsLocation: '',
   intlCountry: 'US',
   clocks: [
@@ -976,6 +984,7 @@ function updateClock() {
   document.getElementById('clock').textContent = now.toLocaleString(undefined, {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
   });
+  if (typeof paintStockSession === 'function') paintStockSession();
   if (typeof renderClocks === 'function') {
     if (document.querySelector('#clocks-content .clock-card')) tickClocks();
     else renderClocks();
@@ -1504,18 +1513,35 @@ function ambientNum(value, digits) {
   return n.toFixed(digits);
 }
 
+function ambientCredential(value) {
+  const key = String(value || '').trim();
+  return /^[A-Za-z0-9]{16,128}$/.test(key) ? key : '';
+}
+
 async function loadAmbient(quiet) {
   const content = document.getElementById('ambient-content');
   if (!content) return;
   if (!quiet) content.innerHTML = '<div class="loading">Loading station…</div>';
+  const app = ambientCredential(settings.ambientAppKey);
+  const api = ambientCredential(settings.ambientApiKey);
+  const typed = String(settings.ambientAppKey || '').trim() || String(settings.ambientApiKey || '').trim();
+  if (typed && (!app || !api)) {
+    content.innerHTML = '<div class="error">Enter both Ambient Weather keys, or clear them to use the default station.</div>';
+    return;
+  }
   const bases = window.ambientBases || [
     '/api/ambient',
     'https://my-dashboard.henri-isenberg.workers.dev/api/ambient'
   ];
+  const headers = {};
+  if (app && api) {
+    headers['x-ambient-app-key'] = app;
+    headers['x-ambient-api-key'] = api;
+  }
   let data = null;
   for (const base of bases) {
     try {
-      const res = await fetch(base, { credentials: 'omit' });
+      const res = await fetch(base, { credentials: 'omit', headers });
       if (!res.ok) continue;
       data = await res.json();
       if (data && data.tempf != null) {
@@ -2326,7 +2352,7 @@ function renderWeather() {
 }
 
 async function fetchQuote(sym) {
-  const yahoo = `${PROXY}https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=1d&interval=5m`;
+  const yahoo = `${PROXY}https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=1d&interval=5m&includePrePost=true`;
   const backup = `https://my-dashboard.henri-isenberg.workers.dev/api/quote?symbol=${encodeURIComponent(sym)}`;
   let last = 'failed';
   for (const target of [yahoo, backup]) {
@@ -2353,15 +2379,31 @@ async function loadStocks(quiet) {
     try {
       const result = await fetchQuote(sym);
       const meta = result.meta;
-      const price = meta.regularMarketPrice;
-      const prev = meta.chartPreviousClose || meta.previousClose || price;
+      const session = marketSession();
+      const prev = meta.chartPreviousClose || meta.previousClose || meta.regularMarketPrice;
+      let price = meta.regularMarketPrice;
+      if (session === 'Pre' && meta.preMarketPrice != null) price = meta.preMarketPrice;
+      else if ((session === 'After' || session === 'Paused' || session === 'Overnight') && meta.postMarketPrice != null) price = meta.postMarketPrice;
+      else if (session === 'Overnight' && meta.preMarketPrice != null) price = meta.preMarketPrice;
       const change = price - prev;
       const pct = prev ? (change / prev * 100) : 0;
       const quote = result.indicators?.quote?.[0] || {};
-      const closes = (quote.close || []).filter(c => c != null);
-      const opens = (quote.open || []).filter(c => c != null);
-      const open = opens.length ? opens[0] : (closes[0] ?? price);
-      return { symbol: sym, price, change, pct, name: meta.shortName || sym, closes, open };
+      const stamps = result.timestamp || [];
+      const rawClose = quote.close || [];
+      const rawOpen = quote.open || [];
+      const bars = [];
+      for (let i = 0; i < rawClose.length; i++) {
+        if (rawClose[i] == null) continue;
+        bars.push({ t: stamps[i], close: rawClose[i], open: rawOpen[i] });
+      }
+      const regular = meta.currentTradingPeriod && meta.currentTradingPeriod.regular;
+      let open = null;
+      if (regular && bars.length) {
+        const first = bars.find(b => b.t >= regular.start && (regular.end == null || b.t < regular.end));
+        if (first) open = first.open != null ? first.open : first.close;
+      }
+      if (open == null) open = prev;
+      return { symbol: sym, price, change, pct, name: meta.shortName || sym, closes: bars.map(b => b.close), open, session };
     } catch (e) {
       if (!logged) {
         console.warn('Stock quote failed', sym, e.message || e);
@@ -2431,13 +2473,15 @@ function renderStocks() {
   const slice = stockItems.slice(window.stocksStart, window.stocksStart + visible);
   el.innerHTML = `<div class="items-scroller">${slice.map(s => {
     if (s.error) return `<div class="item error">${s.symbol}: unavailable</div>`;
+    const session = marketSession();
     const cls = s.change >= 0 ? 'change-up' : 'change-down';
     const sign = s.change >= 0 ? '+' : '';
     let spark = '';
     if (s.closes && s.closes.length > 2) spark = stockSpark(s.closes, s.open);
     return `<div class="item stock-row">
       <div class="stock-label"><strong>${s.symbol}</strong> $${s.price.toFixed(2)}
-      <span class="${cls}"> ${sign}${s.change.toFixed(2)} (${sign}${s.pct.toFixed(2)}%)</span></div>
+      <span class="${cls}"> ${sign}${s.change.toFixed(2)} (${sign}${s.pct.toFixed(2)}%)</span>
+      <span class="stock-session session-${session.toLowerCase()}">${session}</span></div>
       ${spark}
     </div>`;
   }).join('')}</div>${dotsHtml(stockItems.length, visible, start, 'stocks')}`;
@@ -2473,6 +2517,10 @@ function setupSettingsUI() {
   renderLeagueTabs();
   renderTeamPicker();
   document.getElementById('weather-location').value = settings.weatherLocation;
+  const appKey = document.getElementById('ambient-app-key');
+  const apiKey = document.getElementById('ambient-api-key');
+  if (appKey) appKey.value = settings.ambientAppKey || '';
+  if (apiKey) apiKey.value = settings.ambientApiKey || '';
   clockPick = ((settings.clocks && settings.clocks.length) ? settings.clocks : defaultSettings.clocks).map(c => `${c.label}|${c.tz}`);
   document.getElementById('clock-search').value = '';
   renderClockPicker();
@@ -2635,6 +2683,10 @@ function applySettings() {
   });
   settings.restLeagues = [...leagueRest];
   settings.weatherLocation = document.getElementById('weather-location').value.trim() || 'Los Angeles';
+  const appKey = document.getElementById('ambient-app-key');
+  const apiKey = document.getElementById('ambient-api-key');
+  settings.ambientAppKey = appKey ? appKey.value.trim() : (settings.ambientAppKey || '');
+  settings.ambientApiKey = apiKey ? apiKey.value.trim() : (settings.ambientApiKey || '');
   settings.clocks = clockPick.map(id => {
     const [label, tz] = id.split('|');
     const found = CITIES.find(c => c[0] === label && c[1] === tz);
@@ -3268,7 +3320,8 @@ function renderMotive() {
 async function refreshAll(opts) {
   updateClock();
   const failedStocks = stockItems.some(s => s.error);
-  const skipStocks = opts && opts.skipClosedStocks && stockItems.length && !failedStocks && !marketIsLive();
+  const quietStocks = marketSession() === 'Closed' || marketSession() === 'Paused';
+  const skipStocks = opts && opts.skipClosedStocks && stockItems.length && !failedStocks && quietStocks;
   await Promise.all([
     loadNews(), loadLocalNews(), loadIntlNews(), loadHeadlines(), loadTech(), loadMarkets(), loadSports(), loadSportNews(), loadWeather(), loadAmbient(), loadMotive(),
     skipStocks ? Promise.resolve() : loadStocks()
@@ -3422,18 +3475,33 @@ document.addEventListener('visibilitychange', () => {
 scheduleRefreshes();
 setInterval(tickClocks, 1000);
 
-function marketIsLive() {
+function marketSession(date) {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York',
     weekday: 'short',
     hour: 'numeric',
     minute: 'numeric',
     hourCycle: 'h23'
-  }).formatToParts(new Date());
+  }).formatToParts(date || new Date());
   const get = type => parts.find(p => p.type === type)?.value || '';
-  if (get('weekday') === 'Sat' || get('weekday') === 'Sun') return false;
+  const day = get('weekday');
   const mins = Number(get('hour')) * 60 + Number(get('minute'));
-  return mins >= 9 * 60 + 30 && mins < 17 * 60;
+  if (day === 'Sat') return 'Closed';
+  if (day === 'Sun') return mins >= 21 * 60 ? 'Overnight' : 'Closed';
+  if (day === 'Fri' && mins >= 20 * 60) return 'Closed';
+  if (mins >= 20 * 60 && mins < 21 * 60) return 'Paused';
+  if (mins >= 21 * 60 || mins < 4 * 60) return 'Overnight';
+  if (mins < 9 * 60 + 30) return 'Pre';
+  if (mins < 16 * 60) return 'Open';
+  return 'After';
+}
+
+function paintStockSession() {
+  const session = marketSession();
+  document.querySelectorAll('#stocks-content .stock-session').forEach(el => {
+    el.textContent = session;
+    el.className = `stock-session session-${session.toLowerCase()}`;
+  });
 }
 
 function scheduleRefreshes() {
@@ -3448,7 +3516,17 @@ function scheduleRefreshes() {
     window.widgetRefreshTimers[key] = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       if (settings.widgets[key] && settings.widgets[key].visible === false) return;
-      if (key === 'stocks' && (stockItems.some(s => s.error) || !marketIsLive())) return;
+      if (key === 'stocks') {
+        paintStockSession();
+        if (stockItems.some(s => s.error)) return;
+        const session = marketSession();
+        if (session === 'Closed' || session === 'Paused') return;
+        if (session !== 'Open') {
+          const wait = Math.max(sec, 300) * 1000;
+          if (window.stockSlowAt && Date.now() - window.stockSlowAt < wait) return;
+          window.stockSlowAt = Date.now();
+        }
+      }
       fn(true);
     }, sec * 1000);
   });
