@@ -12,6 +12,12 @@ function safeUrl(url) {
   if (!/^https?:\/\//i.test(s)) return '#';
   return escapeHtml(s);
 }
+function decodeEntities(str) {
+  if (!str) return '';
+  const el = document.createElement('textarea');
+  el.innerHTML = String(str);
+  return el.value;
+}
 
 const PROXY = 'https://proxy.cors.dev/';
 const defaultSettings = {
@@ -447,7 +453,7 @@ async function fetchRSS(url) {
       const text = await res.text();
       const parser = new DOMParser();
       const xml = parser.parseFromString(text, 'text/xml');
-      const items = [...xml.querySelectorAll('item')].slice(0, 12).map(item => {
+      const items = [...xml.querySelectorAll('item')].slice(0, 24).map(item => {
         const image = rssImage(item);
         const desc = item.querySelector('description')?.textContent || '';
         const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return url; } })();
@@ -464,12 +470,12 @@ async function fetchRSS(url) {
         const rssSource = (item.querySelector('source')?.textContent || '').replace(/<[^>]*>/g, '').trim();
         const source = rssSource || (feedSource ? feedSource[1] : host.split('.')[0]);
         return {
-          title: item.querySelector('title')?.textContent || '',
+          title: decodeEntities(item.querySelector('title')?.textContent || ''),
           link: item.querySelector('link')?.textContent || '',
           pubDate: item.querySelector('pubDate')?.textContent || '',
           image,
-          summary: desc.replace(/<[^>]*>/g, '').slice(0, 140).trim(),
-          source
+          summary: decodeEntities(desc.replace(/<[^>]*>/g, '').slice(0, 180).trim()),
+          source: decodeEntities(source)
         };
       });
       if (items.length) return items;
@@ -489,7 +495,7 @@ async function loadNews(quiet) {
     });
   });
   const results = await Promise.all(feeds.map(fetchRSS));
-  newsItems = results.flat().filter(i => i.title).slice(0, 40);
+  newsItems = results.flat().filter(i => i.title).slice(0, 60);
   // Filter by max age
   const maxAgeMs = (settings.maxNewsAgeHours || 24) * 60 * 60 * 1000;
   const now = Date.now();
@@ -509,6 +515,8 @@ async function loadNews(quiet) {
 }
 
 const fitNudge = { news: 0, local: 0, intl: 0, sports: 0, sportnews: 0, stocks: 0, markets: 0, tech: 0, clocks: 0 };
+const fitBoost = { news: 0, local: 0, intl: 0, sports: 0, sportnews: 0, stocks: 0, markets: 0, tech: 0, clocks: 0 };
+const fitCeiling = { news: 0, local: 0, intl: 0, sports: 0, sportnews: 0, stocks: 0, markets: 0, tech: 0, clocks: 0 };
 
 function nextPageStart(start, total, visible) {
   const size = Math.max(1, visible);
@@ -559,10 +567,12 @@ function howMany(el, itemH, key) {
   const h = el.clientHeight;
   if (h < 40) return 0;
   const factor = zoomForCount(key);
-  const scaled = Math.max(36, itemH * factor);
-  const usable = Math.max(scaled, h - 22);
-  const base = Math.max(1, Math.floor(usable / scaled));
-  return Math.max(1, base - (fitNudge[key] || 0));
+  const scaled = Math.max(28, itemH * factor);
+  const usable = Math.max(scaled, h - 26);
+  let n = Math.max(1, Math.floor(usable / scaled));
+  n = n - (fitNudge[key] || 0) + (fitBoost[key] || 0);
+  if (fitCeiling[key]) n = Math.min(n, fitCeiling[key] - 1);
+  return Math.max(1, n);
 }
 
 function applyWidgetZoom(el, key, render) {
@@ -628,13 +638,52 @@ function tightenIfOverflow(el, key, render) {
   }
 }
 
+function settleList(el, key, render, total) {
+  if (settleList.depth > 24) return;
+  if (applyWidgetZoom(el, key, render)) return;
+  const scroller = el.querySelector('.items-scroller');
+  if (!scroller) return;
+  const cards = [...scroller.children].filter(node => node.classList && node.classList.contains('item'));
+  if (!cards.length) return;
+  const box = el.getBoundingClientRect();
+  const dots = el.querySelector('.rot-dots');
+  const limit = Math.min(box.bottom, dots ? dots.getBoundingClientRect().top : box.bottom) - 4;
+  let overflow = 0;
+  for (let i = 0; i < cards.length; i++) {
+    if (cards[i].getBoundingClientRect().bottom > limit + 1) {
+      overflow = cards.length - i;
+      break;
+    }
+  }
+  if (!overflow && scroller.scrollHeight > scroller.clientHeight + 6) overflow = 1;
+  if (overflow > 0 && (fitNudge[key] || 0) < 30) {
+    const nextCeiling = cards.length;
+    if (fitCeiling[key] === nextCeiling && cards.length <= 1) return;
+    fitCeiling[key] = nextCeiling;
+    fitNudge[key] = (fitNudge[key] || 0) + overflow;
+    settleList.depth++;
+    try { render(); } finally { settleList.depth--; }
+    return;
+  }
+  const last = cards[cards.length - 1].getBoundingClientRect();
+  const gap = limit - last.bottom;
+  const cardH = last.height || 64;
+  const next = cards.length + 1;
+  if (gap > Math.max(48, cardH * 0.82) && next <= total && next !== fitCeiling[key] && (fitBoost[key] || 0) < 20) {
+    fitBoost[key] = (fitBoost[key] || 0) + 1;
+    settleList.depth++;
+    try { render(); } finally { settleList.depth--; }
+  }
+}
+settleList.depth = 0;
+
 function renderNews() {
   const el = document.getElementById('news-content');
   if (!newsItems.length) {
     el.innerHTML = '<div class="error">No news available. Check settings or try later.</div>';
     return;
   }
-  const itemH = 172;
+  const itemH = 96;
   const visible = howMany(el, itemH, 'news');
   if (!visible) { requestAnimationFrame(renderNews); return; }
   const start = Math.floor((window.newsStart || 0) / visible) * visible;
@@ -651,16 +700,16 @@ function renderNews() {
         <div class="item news-item">
           ${item.image ? `<img class="news-thumb" src="${safeUrl(item.image)}" alt="" onerror="this.style.display='none'">` : ''}
           <div class="news-headline"><img src="${outletLogos[item.source] || ''}" alt="" onerror="this.style.display='none'"><a href="${safeUrl(item.link)}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a></div>
-          ${item.summary ? `<div class="meta" style="margin-top:0.2rem;opacity:0.85;">${escapeHtml(item.summary)}${item.summary.length >= 140 ? '…' : ''}</div>` : ''}
+          ${item.summary ? `<div class="meta summary" style="margin-top:0.2rem;opacity:0.85;">${escapeHtml(item.summary)}${item.summary.length >= 180 ? '…' : ''}</div>` : ''}
           <div class="meta">${escapeHtml(item.source)} · ${item.pubDate ? new Date(item.pubDate).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : ''}</div>
         </div>
       `).join('')}
     </div>
     ${dotsHtml(newsItems.length, visible, start, 'news')}
   `;
-  el._refit = () => tightenIfOverflow(el, 'news', renderNews);
+  el._refit = () => settleList(el, 'news', renderNews, newsItems.length);
   bindThumbs(el);
-  tightenIfOverflow(el, 'news', renderNews);
+  settleList(el, 'news', renderNews, newsItems.length);
   clearInterval(rotationTimers.news);
   clearTimeout(rotationTimers.newsWait);
   if (newsItems.length > visible) {
@@ -704,7 +753,7 @@ async function loadLocalNews(quiet) {
     }
   }
   if (!items.length) items = await fetchRSS('https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml');
-  localNewsItems = items.slice(0, 12);
+  localNewsItems = items.slice(0, 30);
   const maxAgeMs = (settings.maxNewsAgeHours || 24) * 60 * 60 * 1000;
   const now = Date.now();
   localNewsItems = localNewsItems.filter(i => {
@@ -721,7 +770,7 @@ function renderLocalNews() {
     el.innerHTML = '<div class="error">No local news available.</div>';
     return;
   }
-  const itemH = 148;
+  const itemH = 68;
   const visible = howMany(el, itemH, 'local');
   if (!visible) { requestAnimationFrame(renderLocalNews); return; }
   const start = Math.floor((window.localStart || 0) / visible) * visible;
@@ -731,13 +780,13 @@ function renderLocalNews() {
     <div class="item news-item">
       ${item.image ? `<img class="news-thumb" src="${safeUrl(item.image)}" alt="" onerror="this.style.display='none'">` : ''}
       <div class="news-headline"><a href="${safeUrl(item.link)}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a></div>
-        ${item.summary ? `<div class="meta">${escapeHtml(item.summary.slice(0, 90))}…</div>` : ''}
+        ${item.summary ? `<div class="meta summary">${escapeHtml(item.summary)}</div>` : ''}
         <div class="meta">${[item.source, item.pubDate ? new Date(item.pubDate).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : ''].filter(Boolean).join(' · ')}</div>
     </div>
   `).join('')}</div>${dotsHtml(localNewsItems.length, visible, start, 'local')}`;
-  el._refit = () => tightenIfOverflow(el, 'local', renderLocalNews);
+  el._refit = () => settleList(el, 'local', renderLocalNews, localNewsItems.length);
   bindThumbs(el);
-  tightenIfOverflow(el, 'local', renderLocalNews);
+  settleList(el, 'local', renderLocalNews, localNewsItems.length);
   clearInterval(rotationTimers.local);
   if (localNewsItems.length > visible) {
     rotationTimers.local = setInterval(() => {
@@ -759,7 +808,7 @@ async function loadIntlNews(quiet) {
       'https://rss.dw.com/rdf/rss-en-all'
     ];
     const results = await Promise.all(urls.map(fetchRSS));
-    intlNewsItems = results.flat().filter(i => i.title).slice(0, 20);
+    intlNewsItems = results.flat().filter(i => i.title).slice(0, 30);
   } else {
     const countryFeeds = {
       US: 'https://feeds.npr.org/1001/rss.xml',
@@ -783,7 +832,7 @@ async function loadIntlNews(quiet) {
     if (!i.pubDate) return true;
     const t = new Date(i.pubDate).getTime();
     return !isNaN(t) && (now - t) < maxAgeMs;
-  }).slice(0, 15);
+  }).slice(0, 30);
   renderIntlNews();
 }
 
@@ -794,7 +843,7 @@ function renderIntlNews() {
     return;
   }
   const countryLabel = settings.intlCountry === 'all' ? 'All Countries' : (document.querySelector(`#intl-country option[value="${settings.intlCountry}"]`)?.textContent || settings.intlCountry);
-  const itemH = 148;
+  const itemH = 74;
   const visible = howMany(el, itemH, 'intl');
   if (!visible) { requestAnimationFrame(renderIntlNews); return; }
   const start = Math.floor((window.intlStart || 0) / visible) * visible;
@@ -804,13 +853,13 @@ function renderIntlNews() {
     <div class="item news-item">
       ${item.image ? `<img class="news-thumb" src="${safeUrl(item.image)}" alt="" onerror="this.style.display='none'">` : ''}
       <div class="news-headline"><a href="${safeUrl(item.link)}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a></div>
-        ${item.summary ? `<div class="meta">${escapeHtml(item.summary.slice(0, 90))}…</div>` : ''}
+        ${item.summary ? `<div class="meta summary">${escapeHtml(item.summary)}</div>` : ''}
         <div class="meta">${[item.source, item.pubDate ? new Date(item.pubDate).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : ''].filter(Boolean).join(' · ')}</div>
     </div>
   `).join('')}</div>${dotsHtml(intlNewsItems.length, visible, start, 'intl')}`;
-  el._refit = () => tightenIfOverflow(el, 'intl', renderIntlNews);
+  el._refit = () => settleList(el, 'intl', renderIntlNews, intlNewsItems.length);
   bindThumbs(el);
-  tightenIfOverflow(el, 'intl', renderIntlNews);
+  settleList(el, 'intl', renderIntlNews, intlNewsItems.length);
   clearInterval(rotationTimers.intl);
   if (intlNewsItems.length > visible) {
     rotationTimers.intl = setInterval(() => {
@@ -839,8 +888,8 @@ async function loadSportNews(quiet) {
       return (data.articles || []).map(article => {
         const image = (article.images || []).find(img => img.url) || {};
         return {
-          title: article.headline || '',
-          summary: (article.description || '').replace(/<[^>]*>/g, '').trim(),
+          title: decodeEntities(article.headline || ''),
+          summary: decodeEntities((article.description || '').replace(/<[^>]*>/g, '').trim()),
           link: article.links?.web?.href || '',
           image: image.url || '',
           source: `ESPN · ${info.name}`,
@@ -872,7 +921,7 @@ function renderSportNews() {
     el.innerHTML = '<div class="error">No sports news. Choose feeds in Settings.</div>';
     return;
   }
-  const itemH = 150;
+  const itemH = 96;
   const visible = howMany(el, itemH, 'sportnews');
   if (!visible) { requestAnimationFrame(renderSportNews); return; }
   const start = Math.floor((window.sportnewsStart || 0) / visible) * visible;
@@ -882,13 +931,13 @@ function renderSportNews() {
     <div class="item news-item">
       ${item.image ? `<img class="news-thumb" src="${safeUrl(item.image)}" alt="" onerror="this.style.display='none'">` : ''}
       <div class="news-headline"><img src="https://www.google.com/s2/favicons?domain=espn.com&sz=32" alt="" onerror="this.style.display='none'"><a href="${safeUrl(item.link)}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a></div>
-      ${item.summary ? `<div class="meta" style="margin-top:0.2rem;opacity:0.85;">${escapeHtml(item.summary.slice(0, 140))}${item.summary.length > 140 ? '…' : ''}</div>` : ''}
+      ${item.summary ? `<div class="meta summary" style="margin-top:0.2rem;opacity:0.85;">${escapeHtml(item.summary)}</div>` : ''}
       <div class="meta">${escapeHtml(item.source)}${item.pubDate ? ' · ' + new Date(item.pubDate).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}</div>
     </div>
   `).join('')}</div>${dotsHtml(sportNewsItems.length, visible, window.sportnewsStart, 'sportnews')}`;
-  el._refit = () => tightenIfOverflow(el, 'sportnews', renderSportNews);
+  el._refit = () => settleList(el, 'sportnews', renderSportNews, sportNewsItems.length);
   bindThumbs(el);
-  tightenIfOverflow(el, 'sportnews', renderSportNews);
+  settleList(el, 'sportnews', renderSportNews, sportNewsItems.length);
   clearInterval(rotationTimers.sportnews);
   clearTimeout(rotationTimers.sportnewsWait);
   if (sportNewsItems.length > visible) {
@@ -2936,7 +2985,7 @@ function scheduleRefreshes() {
 function refitPanels() {
   window.panelZoom = {};
   applyLayout();
-  Object.keys(fitNudge).forEach(k => { fitNudge[k] = 0; });
+  Object.keys(fitNudge).forEach(k => { fitNudge[k] = 0; fitBoost[k] = 0; fitCeiling[k] = 0; });
   renderNews();
   renderLocalNews();
   renderIntlNews();

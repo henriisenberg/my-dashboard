@@ -1,12 +1,12 @@
 # News Dashboard handoff
 
-Paste this file into a new chat, and attach `dashboard-handoff.zip` if that chat cannot read GitHub. The app is one page plus a small Cloudflare Worker. Do not invent a second codebase.
+Paste this file into a new chat, and attach `dashboard-handoff.zip` if that chat cannot read GitHub. The app is a static dashboard plus a small Cloudflare Worker. Do not invent a second codebase.
 
 ## What this is
 
-A single-file responsive dashboard. It rotates news, sports, weather, a home weather station, stocks, business/earnings, world clocks, tech, headlines, and short motivational quotes. It is built to fill the screen on a phone, tablet, or a large display. Widgets that do not fit rotate a page at a time, with clickable dots and a countdown ring on the current dot.
+A responsive dashboard split across three static files. It rotates news, sports, weather, a home weather station, stocks, business/earnings, world clocks, tech, headlines, and short motivational quotes. It is built to fill the screen on a phone, tablet, or a large display. Widgets that do not fit rotate a page at a time, with clickable dots and a countdown ring on the current dot.
 
-Current version in the footer: **v120**.
+Current version in the footer: **v122**.
 Latest Git commit on `main`: **b6e4124** (2026-12-07).
 
 ## Where the code lives
@@ -15,13 +15,15 @@ Latest Git commit on `main`: **b6e4124** (2026-12-07).
 - Live site / Worker: https://my-dashboard.henri-isenberg.workers.dev
 - Cloudflare Worker name: `my-dashboard`
 - Repo layout:
-  - `public/index.html` — the entire dashboard (HTML, CSS, and JavaScript)
+  - `public/index.html` — page markup and CSP
+  - `public/styles.css` — layout and widget styles
+  - `public/dashboard.js` — feed loading and rendering
   - `worker.js` — `/api/ambient`, `/api/quote`, `/api/earnings`, then static assets
   - `wrangler.jsonc` — assets directory `./public`, binding `ASSETS`
 - Git author used for commits: `henriisenberg` / `357691115+henriisenberg@users.noreply.github.com`
 - Do not commit `.wrangler/` or any API key.
 
-Push flow that already works: edit `public/index.html`, copy it into the git checkout, commit, `git push origin main`. Deploy the Worker with `npx wrangler deploy` from the repo when `worker.js` changes. GitHub push does not by itself update the Worker; Wrangler does. The last Worker deploy for the 23/5 quote change was version `df75d858-ecf1-4afe-a140-e10f7bf0283a`.
+Push flow that already works: edit `public/index.html`, `public/styles.css`, and `public/dashboard.js`, commit, `git push origin main`. Deploy the Worker with `npx wrangler deploy` from the repo. GitHub push does not by itself update the Worker; Wrangler does. The last Worker deploy for the 23/5 quote change was version `df75d858-ecf1-4afe-a140-e10f7bf0283a`.
 
 ## How to continue in the new account
 
