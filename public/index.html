@@ -5,31 +5,188 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
 <title>News Dashboard</title>
-<style>
-:root { --bg: #0f172a; --panel: #1e293b; --text: #e2e8f0; --accent: #3b82f6; --green: #10b981; --red: #ef4444; --border: #334155; }
-* { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
-header { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 1rem; background: #1e293b; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-header h1 { margin: 0; font-size: 1.25rem; }
-#clock { position: absolute; left: 50%; transform: translateX(-50%); }
-.dashboard { flex: 1; min-height: 0; display: grid; gap: 0.6rem; padding: 0.6rem; }
-.panel { background: var(--panel); border-radius: 10px; padding: 0.75rem; border: 1px solid var(--border); }
-</style>
+
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header><h1>News Dashboard</h1><div id="clock"></div></header>
-<main class="dashboard" id="dashboard"></main>
-<footer>v121</footer>
-<script>
-function escapeHtml(str) {
-  if (str == null) return '';
-  return String(str).replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"').replace(/'/g, '&#39;');
-}
-function safeUrl(url) {
-  if (!url || !/^https?:\/\//i.test(url)) return '#';
-  return escapeHtml(url);
-}
-// Full dashboard logic is in the complete file. This is a size-limited update.
-</script>
+<header>
+  <h1>News Dashboard</h1>
+  <div id="clock"></div>
+  <div class="header-actions">
+    <button id="fullscreen-btn" type="button" title="Full screen">⛶ Full screen</button>
+    <button id="settings-btn">⚙️ Settings</button>
+  </div>
+</header>
+<main class="dashboard" id="dashboard">
+  <section class="panel" id="news-panel">
+    <h2>📰 News</h2>
+    <div class="panel-content" id="news-content"><div class="loading">Loading news…</div></div>
+  </section>
+  <section class="panel" id="local-news-panel">
+    <h2>📍 Local News</h2>
+    <div class="panel-content" id="local-news-content"><div class="loading">Loading local news…</div></div>
+  </section>
+  <section class="panel" id="intl-news-panel">
+    <h2>🌍 International News</h2>
+    <div class="panel-content" id="intl-news-content"><div class="loading">Loading international news…</div></div>
+  </section>
+  <section class="panel" id="sports-panel">
+    <h2>🏆 Sports</h2>
+    <div class="panel-content" id="sports-content"><div class="loading">Loading scores…</div></div>
+  </section>
+  <section class="panel" id="sportnews-panel">
+    <h2>🗞️ Sports News</h2>
+    <div class="panel-content" id="sportnews-content"><div class="loading">Loading sports news…</div></div>
+  </section>
+  <section class="panel" id="weather-panel">
+    <h2>🌤️ Weather</h2>
+    <div class="panel-content" id="weather-content"><div class="loading">Loading weather…</div></div>
+  </section>
+  <section class="panel" id="ambient-panel">
+    <h2 class="ambient-title">
+      <img src="https://ambientweather.net/static/media/AWN_full_logo_for_dkbkgd.216356d9.svg" alt="Ambient Weather">
+      <span class="ambient-station">Home Station</span>
+    </h2>
+    <div class="panel-content" id="ambient-content"><div class="loading">Loading station…</div></div>
+  </section>
+  <section class="panel" id="stocks-panel">
+    <h2>📈 Stocks</h2>
+    <div class="panel-content" id="stocks-content"><div class="loading">Loading stocks…</div></div>
+  </section>
+  <section class="panel" id="markets-panel">
+    <h2>💼 Business</h2>
+    <div class="panel-content" id="markets-content"><div class="loading">Loading markets…</div></div>
+  </section>
+  <section class="panel" id="clocks-panel">
+    <h2>🕐 World Clocks</h2>
+    <div class="panel-content" id="clocks-content"><div class="loading">Loading clocks…</div></div>
+  </section>
+  <section class="panel" id="tech-panel">
+    <h2>💻 Tech Wire</h2>
+    <div class="panel-content" id="tech-content"><div class="loading">Loading tech…</div></div>
+  </section>
+  <section class="panel" id="headlines-panel">
+    <h2>🖼️ Headlines</h2>
+    <div class="panel-content" id="headlines-content"><div class="loading">Loading headlines…</div></div>
+  </section>
+  <section class="panel" id="motive-panel">
+    <h2>✨ Motivation</h2>
+    <div class="panel-content" id="motive-content"><div class="loading">Loading…</div></div>
+  </section>
+</main>
+<footer>v121 · Weather data by <a href="https://open-meteo.com/" target="_blank" style="color:inherit">Open-Meteo</a> · Home station via Ambient Weather · Stocks via Yahoo Finance · Earnings via Nasdaq · Business news via CNBC · Sports via ESPN</footer>
+
+<div id="settings-modal" class="modal hidden">
+  <div class="modal-content">
+    <h2>Settings</h2>
+    <div class="settings-tabs">
+      <button type="button" class="tab on" data-tab="layout">Layout</button>
+      <button type="button" class="tab" data-tab="feeds">Feeds</button>
+      <button type="button" class="tab" data-tab="markets">Markets</button>
+      <button type="button" class="tab" data-tab="clocks">Clocks</button>
+      <button type="button" class="tab" data-tab="teams">Teams</button>
+    </div>
+    <div id="tab-layout">
+      <label>Canvas</label>
+      <select id="canvas-mode">
+        <option value="auto">Auto — columns follow the window</option>
+        <option value="fixed">Fixed columns and rows</option>
+      </select>
+      <div id="canvas-fixed-fields">
+        <label>Columns</label>
+        <input type="number" id="canvas-cols" min="1" max="6" value="6">
+        <label>Rows</label>
+        <input type="number" id="canvas-rows" min="1" max="6" value="3">
+      </div>
+      <p class="hint">Columns and rows apply in Fixed mode. Sizes run from 1×1 through 3×3. If a size does not fit, it steps down, then widgets grow into empty cells.</p>
+      <label>Widgets — show, and size</label>
+      <div id="widget-settings"></div>
+    </div>
+    <div id="tab-feeds" class="hidden">
+    <label>News Outlets</label>
+    <div class="checkbox-group" id="outlets-group"></div>
+    <label>News Categories</label>
+    <div class="checkbox-group" id="categories-group"></div>
+    <label>Sports News feeds</label>
+    <div class="checkbox-group" id="sportnews-feeds"></div>
+    <label>Weather Location</label>
+    <input type="text" id="weather-location" placeholder="City, e.g. Los Angeles">
+    <label>Ambient Weather application key</label>
+    <input type="password" id="ambient-app-key" autocomplete="off" spellcheck="false" placeholder="Leave blank for the default station">
+    <label>Ambient Weather API key</label>
+    <input type="password" id="ambient-api-key" autocomplete="off" spellcheck="false" placeholder="Leave blank for the default station">
+    <p class="hint">Both keys are on ambientweather.net under Account → API Keys. Leave them blank to use this dashboard’s station. Keys stay in this browser.</p>
+    <label>Local News Location (defaults to weather location)</label>
+    <input type="text" id="local-news-location" placeholder="City for local news">
+    <label>International News Country</label>
+    <select id="intl-country">
+      <option value="all">All International</option>
+      <option value="US">United States</option>
+      <option value="GB">United Kingdom</option>
+      <option value="CA">Canada</option>
+      <option value="AU">Australia</option>
+      <option value="DE">Germany</option>
+      <option value="FR">France</option>
+      <option value="IL">Israel</option>
+      <option value="JP">Japan</option>
+      <option value="IN">India</option>
+      <option value="BR">Brazil</option>
+      <option value="MX">Mexico</option>
+      <option value="IT">Italy</option>
+      <option value="ES">Spain</option>
+      <option value="NL">Netherlands</option>
+      <option value="SE">Sweden</option>
+      <option value="NO">Norway</option>
+      <option value="KR">South Korea</option>
+      <option value="SG">Singapore</option>
+      <option value="ZA">South Africa</option>
+      <option value="AR">Argentina</option>
+      <option value="CL">Chile</option>
+      <option value="PL">Poland</option>
+      <option value="TR">Turkey</option>
+      <option value="EG">Egypt</option>
+      <option value="NG">Nigeria</option>
+      <option value="PH">Philippines</option>
+      <option value="ID">Indonesia</option>
+      <option value="TH">Thailand</option>
+      <option value="VN">Vietnam</option>
+    </select>
+    <label>Motivation sources</label>
+    <div class="checkbox-group" id="motive-group"></div>
+    <label>Content rotation speed (seconds)</label>
+    <input type="number" id="rotation-seconds" min="5" max="120" value="10">
+    <label>Max news age (hours, older items hidden)</label>
+    <input type="number" id="max-age" min="1" max="168" value="24">
+    </div>
+    <div id="tab-markets" class="hidden">
+      <label>Stock tickers (comma-separated, e.g. AAPL, MSFT, SPY, ^GSPC)</label>
+      <textarea id="stocks-list" placeholder="AAPL, MSFT, GOOGL, ..."></textarea>
+      <label>Business news feeds</label>
+      <div class="checkbox-group" id="business-feeds"></div>
+    </div>
+    <div id="tab-clocks" class="hidden">
+      <label>World clocks</label>
+      <input type="search" id="clock-search" placeholder="Search cities, e.g. Tokyo, London, Cairo">
+      <div id="clock-list" class="team-list"></div>
+      <label>World clock rotation (seconds)</label>
+      <input type="number" id="clock-rotation" min="5" max="120" value="15">
+    </div>
+    <div id="tab-teams" class="hidden">
+      <p class="hint">Each tab is one league. Star the teams you want pinned. “Rest of” is per league and saves automatically.</p>
+      <div class="settings-tabs" id="league-tabs"></div>
+      <label id="show-league-label"><input type="checkbox" id="show-league"> Show this league</label>
+      <label id="rest-league-label"><input type="checkbox" id="rest-league"> Show the rest of this league</label>
+      <input type="search" id="team-search" placeholder="Search teams in this league">
+      <div id="team-list" class="team-list"></div>
+    </div>
+    <div class="modal-actions">
+      <button id="cancel-settings">Close</button>
+      <button id="save-settings">Done</button>
+    </div>
+  </div>
+</div>
+
+
+<script src="dashboard.js"></script>
 </body>
 </html>
