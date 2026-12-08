@@ -1052,6 +1052,7 @@ function renderAmbient() {
 async function loadSports(quiet) {
   const content = document.getElementById('sports-content');
   if (!quiet) content.innerHTML = '<div class="loading">Loading scores…</div>';
+  await ensureSportsTimeZone();
   const promises = settings.sportsLeagues.map(async lg => {
     const info = leagueMap[lg];
     if (!info) return [];
@@ -1114,17 +1115,100 @@ function gameInWindow(game, now = Date.now()) {
   return t <= now && now - t <= recentMs;
 }
 
-function finalDateLabel(dateStr) {
+let sportsTimeZone = '';
+let sportsTzFromDevice = false;
+let sportsTzKey = '';
+
+function sportsWhen(dateStr) {
   const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return 'Final';
-  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  if (Number.isNaN(d.getTime())) return '';
+  const opts = {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short'
+  };
+  if (sportsTimeZone) opts.timeZone = sportsTimeZone;
+  return d.toLocaleString([], opts);
 }
 
-function scheduleLabel(dateStr, detail) {
-  if (detail && /\d/.test(detail)) return detail;
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return detail || 'Scheduled';
-  return d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+function finalDateLabel(dateStr) {
+  return sportsWhen(dateStr) || 'Final';
+}
+
+function scheduleLabel(dateStr) {
+  return sportsWhen(dateStr) || 'Scheduled';
+}
+
+function readDevicePosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('unsupported'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: false,
+      timeout: 5000,
+      maximumAge: 30 * 60 * 1000
+    });
+  });
+}
+
+async function tzFromCoords(lat, lon) {
+  const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&timezone=auto&forecast_days=1&current=temperature_2m`);
+  if (!res.ok) return '';
+  const data = await res.json();
+  return data.timezone || '';
+}
+
+async function tzFromWeatherLocation() {
+  const name = (settings.weatherLocation || 'Los Angeles').trim();
+  const loc = name.toLowerCase();
+  if (!name || loc === 'la' || loc.includes('los angeles')) return 'America/Los_Angeles';
+  try {
+    const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1`);
+    if (geoRes.ok) {
+      const geo = await geoRes.json();
+      const hit = geo.results && geo.results[0];
+      if (hit && hit.timezone) return hit.timezone;
+      if (hit) return tzFromCoords(hit.latitude, hit.longitude);
+    }
+  } catch (e) {}
+  return (weatherData && weatherData.timezone) || '';
+}
+
+async function deviceTimeZone() {
+  if (!navigator.geolocation) return '';
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      const perm = await navigator.permissions.query({ name: 'geolocation' });
+      if (perm.state === 'denied') return '';
+    }
+  } catch (e) {}
+  try {
+    const pos = await readDevicePosition();
+    return await tzFromCoords(pos.coords.latitude, pos.coords.longitude);
+  } catch (e) {
+    return '';
+  }
+}
+
+async function ensureSportsTimeZone() {
+  const key = sportsTzFromDevice ? 'device' : `weather:${settings.weatherLocation || ''}`;
+  if (sportsTimeZone && sportsTzKey === key) return sportsTimeZone;
+  const device = await deviceTimeZone();
+  if (device) {
+    sportsTimeZone = device;
+    sportsTzFromDevice = true;
+    sportsTzKey = 'device';
+    return sportsTimeZone;
+  }
+  sportsTimeZone = await tzFromWeatherLocation();
+  sportsTzFromDevice = false;
+  sportsTzKey = `weather:${settings.weatherLocation || ''}`;
+  return sportsTimeZone;
 }
 
 function mapSportsEvent(lg, info, ev) {
@@ -1167,7 +1251,7 @@ function mapSportsEvent(lg, info, ev) {
     clock,
     date,
     favorite: isFavoriteTeam(lg, awayAbbr, homeAbbr, awayName, homeName),
-    statusDetail: isLive ? (detail || (clock ? `Q${period} ${clock}` : 'Live')) : (isUpcoming ? scheduleLabel(date, detail) : finalDateLabel(date))
+    statusDetail: isLive ? (detail || (clock ? `Q${period} ${clock}` : 'Live')) : (isUpcoming ? scheduleLabel(date) : finalDateLabel(date))
   };
 }
 
@@ -1217,7 +1301,7 @@ async function favoriteWindowGames(fav) {
     if (next && !latest.some(g => (g.date || '').slice(0, 10) === (next.date || '').slice(0, 10) && g.away === next.away && g.home === next.home)) {
       next.scheduledNext = true;
       next.isUpcoming = true;
-      next.statusDetail = scheduleLabel(next.date, next.status);
+      next.statusDetail = scheduleLabel(next.date);
       rows.push(next);
     }
     return rows.map(g => {
@@ -1466,7 +1550,7 @@ function renderSports() {
       <span class="sport-mid">–</span>
       ${side(g.home, g.homeScore, g.homeRecord, g.homeLogo, isFavoriteTeam(g.leagueKey, '', g.home, '', g.homeName), true, showScore)}
       <div class="meta sport-status${g.isLive ? ' live' : ''}">
-        ${g.isLive ? '🔴 LIVE · ' : (g.isUpcoming ? 'NEXT · ' : 'FINAL · ')}${g.league}<br>${g.statusDetail || g.status}
+        ${g.isLive ? '🔴 LIVE · ' : (g.isUpcoming ? 'NEXT · ' : 'FINAL · ')}${escapeHtml(g.league)}<br>${escapeHtml(g.statusDetail || g.status)}
       </div>
     </div>`;
   };
