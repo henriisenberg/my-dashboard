@@ -6,7 +6,7 @@ Paste this file into a new chat, and attach `dashboard-handoff.zip` if that chat
 
 A responsive dashboard split across three static files. It rotates news, sports, weather, a home weather station, stocks, business/earnings, world clocks, tech, headlines, and short motivational quotes. It is built to fill the screen on a phone, tablet, or a large display. Widgets that do not fit rotate a page at a time, with clickable dots and a countdown ring on the current dot.
 
-Current version in the footer: **v126**.
+Current version in the footer: **v127**.
 Latest Git commit on `main`: **3b91197** (2026-12-07).
 
 ## Where the code lives
