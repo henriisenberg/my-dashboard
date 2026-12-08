@@ -172,17 +172,21 @@ header h1 { margin: 0; font-size: 1.25rem; }
   background: #64748b;
   pointer-events: none;
 }
+.rot-dots .dot.on {
+  animation-name: rot-count;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
 .rot-dots .dot.on::after {
   width: 15px;
   height: 15px;
   background:
     radial-gradient(circle at center, var(--panel) 0 5px, transparent 5.5px),
     conic-gradient(#60a5fa var(--rot-p, 0%), rgba(148, 163, 184, 0.35) 0);
-  animation: rot-count var(--rot-ms, 10s) linear forwards;
 }
 @property --rot-p {
   syntax: '<percentage>';
-  inherits: false;
+  inherits: true;
   initial-value: 0%;
 }
 @keyframes rot-count {
@@ -190,10 +194,10 @@ header h1 { margin: 0; font-size: 1.25rem; }
   to { --rot-p: 100%; }
 }
 .item {
-  padding: 0.32rem 0;
+  padding: 0.45rem 0;
   border-bottom: 1px solid rgba(255,255,255,0.08);
   font-size: 0.92rem;
-  line-height: 1.32;
+  line-height: 1.35;
   overflow: hidden;
 }
 .item:last-child { border-bottom: none; }
@@ -202,7 +206,7 @@ header h1 { margin: 0; font-size: 1.25rem; }
 .news-item { display: flow-root; }
 .news-thumb { float: left; width: 112px; height: 74px; object-fit: cover; border-radius: 5px; margin: 0.05rem 0.6rem 0.15rem 0; }
 img.thumb-wait { visibility: hidden; }
-.news-headline { font-size: 0.98rem; font-weight: 700; line-height: 1.25; }
+.news-headline { font-size: 1.08rem; font-weight: 700; line-height: 1.28; }
 .news-headline img { width: 16px; height: 16px; vertical-align: -2px; margin-right: 0.28rem; }
 .news-headline a { font-weight: 700; }
 .meta.summary {
@@ -232,6 +236,7 @@ img.thumb-wait { visibility: hidden; }
 .wx-svg { width: 1.25em; height: 1.25em; display: inline-block; vertical-align: -0.2em; }
 @container widget (min-width: 560px) {
   .item { font-size: 1.02rem; }
+  .news-headline { font-size: 1.15rem; }
   .weather-main { font-size: 2.5rem; }
   h2 { font-size: 1.15rem; }
 }
@@ -392,7 +397,9 @@ button { padding: 0.45rem 0.9rem; border-radius: 6px; border: none; cursor: poin
   background:
     radial-gradient(circle at center, var(--panel) 0 5px, transparent 5.5px),
     conic-gradient(#60a5fa var(--rot-p, 0%), rgba(148, 163, 184, 0.35) 0);
-  animation: rot-count var(--rot-ms, 10s) linear forwards;
+  animation-name: rot-count;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
 }
 .sun-marker { position: absolute; z-index: 1; width: 14px; height: 14px; margin: 0; border-radius: 50%; transform: translate(-50%, -50%); background: #fffbeb; box-shadow: 0 0 12px 5px rgba(251,191,36,0.55); }
 .sun-marker.phase { width: 26px; height: 26px; background: transparent; box-shadow: none; border-radius: 0; }

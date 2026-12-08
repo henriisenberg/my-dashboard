@@ -525,15 +525,24 @@ function nextPageStart(start, total, visible) {
   return ((current + 1) % pages) * size;
 }
 
+function rotationMs(key) {
+  const newsKeys = ['news', 'local', 'intl', 'sportnews', 'headlines', 'markets'];
+  if (newsKeys.includes(key)) {
+    const sec = parseInt(settings.widgets?.[key]?.refreshSeconds, 10);
+    if (sec >= 5) return sec * 1000;
+  }
+  return (settings.rotationSeconds || 10) * 1000;
+}
+
 function dotsHtml(total, visible, start, key) {
   if (total <= visible) return '';
   const pages = Math.max(1, Math.ceil(total / visible));
   const current = Math.floor(start / visible) % pages;
-  const ms = (settings.rotationSeconds || 10) * 1000;
+  const ms = rotationMs(key);
   const dots = Array.from({ length: pages }, (_, i) => {
     const at = i * visible;
     const on = i === current;
-    return `<button type="button" class="dot${on ? ' on' : ''}" data-rot="${key}" data-start="${at}" onclick="jumpRotation('${key}', ${at})"${on ? ` style="--rot-ms:${ms}ms" aria-current="true"` : ''} aria-label="Page ${i + 1}"></button>`;
+    return `<button type="button" class="dot${on ? ' on' : ''}" data-rot="${key}" data-start="${at}" onclick="jumpRotation('${key}', ${at})"${on ? ` style="--rot-ms:${ms}ms;animation-duration:${ms}ms" aria-current="true"` : ''} aria-label="Page ${i + 1}"></button>`;
   }).join('');
   return `<div class="rot-dots">${dots}</div>`;
 }
@@ -723,7 +732,7 @@ function renderNews() {
         window.newsStart = nextPageStart(window.newsStart || 0, newsItems.length, visible);
         renderNews();
       }, 220);
-    }, settings.rotationSeconds * 1000);
+    }, rotationMs('news'));
   }
 }
 
@@ -792,7 +801,7 @@ function renderLocalNews() {
     rotationTimers.local = setInterval(() => {
       window.localStart = nextPageStart(window.localStart || 0, localNewsItems.length, visible);
       renderLocalNews();
-    }, settings.rotationSeconds * 1000);
+    }, rotationMs('local'));
   }
 }
 
@@ -865,7 +874,7 @@ function renderIntlNews() {
     rotationTimers.intl = setInterval(() => {
       window.intlStart = nextPageStart(window.intlStart || 0, intlNewsItems.length, visible);
       renderIntlNews();
-    }, settings.rotationSeconds * 1000);
+    }, rotationMs('intl'));
   }
 }
 
@@ -944,7 +953,7 @@ function renderSportNews() {
     rotationTimers.sportnews = setInterval(() => {
       window.sportnewsStart = nextPageStart(window.sportnewsStart || 0, sportNewsItems.length, visible);
       renderSportNews();
-    }, settings.rotationSeconds * 1000);
+    }, rotationMs('sportnews'));
   }
 }
 
@@ -2513,7 +2522,7 @@ function renderHeadlines() {
     rotationTimers.headlines = setInterval(() => {
       window.headlineStart = ((window.headlineStart || 0) + 1) % headlineItems.length;
       renderHeadlines();
-    }, settings.rotationSeconds * 1000);
+    }, rotationMs('headlines'));
   }
 }
 
@@ -2635,7 +2644,7 @@ function renderMarkets() {
     rotationTimers.markets = setInterval(() => {
       window.marketsStart = nextPageStart(window.marketsStart || 0, marketItems.length, visible);
       renderMarkets();
-    }, settings.rotationSeconds * 1000);
+    }, rotationMs('markets'));
   }
 }
 
@@ -2745,12 +2754,12 @@ function renderMotive() {
   }
   const item = motiveItems[(window.motiveStart || 0) % motiveItems.length];
   const label = (MOTIVE_SOURCES.find(row => row[0] === item.source) || ['', item.source])[1];
-  const ms = (settings.rotationSeconds || 10) * 1000;
+  const ms = rotationMs('motive');
   el.innerHTML = `<div class="motive-card">
     <div class="motive-kicker">${label}</div>
     <div class="motive-text">${item.text}</div>
     <div class="motive-source">${escapeHtml(item.from)}</div>
-    <button type="button" class="motive-ring" style="--rot-ms:${ms}ms" aria-label="Next message"></button>
+    <button type="button" class="motive-ring" style="--rot-ms:${ms}ms;animation-duration:${ms}ms" aria-label="Next message"></button>
   </div>`;
   applyWidgetZoom(el, 'motive');
   clearInterval(rotationTimers.motive);
