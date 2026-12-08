@@ -525,20 +525,23 @@ function nextPageStart(start, total, visible) {
   return ((current + 1) % pages) * size;
 }
 
-function rotationMs(key) {
-  const newsKeys = ['news', 'local', 'intl', 'sportnews', 'headlines', 'markets'];
-  if (newsKeys.includes(key)) {
+function rotationMs(key, count) {
+  const byArticle = ['news', 'local', 'intl', 'sportnews', 'sports', 'tech'];
+  if (byArticle.includes(key)) return Math.max(1, count || 1) * 15000;
+  const byRefresh = ['headlines', 'markets'];
+  if (byRefresh.includes(key)) {
     const sec = parseInt(settings.widgets?.[key]?.refreshSeconds, 10);
     if (sec >= 5) return sec * 1000;
   }
   return (settings.rotationSeconds || 10) * 1000;
 }
 
-function dotsHtml(total, visible, start, key) {
+function dotsHtml(total, visible, start, key, shown) {
   if (total <= visible) return '';
   const pages = Math.max(1, Math.ceil(total / visible));
   const current = Math.floor(start / visible) % pages;
-  const ms = rotationMs(key);
+  const onScreen = shown == null ? Math.min(visible, Math.max(0, total - start)) : shown;
+  const ms = rotationMs(key, onScreen);
   const dots = Array.from({ length: pages }, (_, i) => {
     const at = i * visible;
     const on = i === current;
@@ -732,7 +735,7 @@ function renderNews() {
         window.newsStart = nextPageStart(window.newsStart || 0, newsItems.length, visible);
         renderNews();
       }, 220);
-    }, rotationMs('news'));
+    }, rotationMs('news', slice.length));
   }
 }
 
@@ -801,7 +804,7 @@ function renderLocalNews() {
     rotationTimers.local = setInterval(() => {
       window.localStart = nextPageStart(window.localStart || 0, localNewsItems.length, visible);
       renderLocalNews();
-    }, rotationMs('local'));
+    }, rotationMs('local', slice.length));
   }
 }
 
@@ -874,7 +877,7 @@ function renderIntlNews() {
     rotationTimers.intl = setInterval(() => {
       window.intlStart = nextPageStart(window.intlStart || 0, intlNewsItems.length, visible);
       renderIntlNews();
-    }, rotationMs('intl'));
+    }, rotationMs('intl', slice.length));
   }
 }
 
@@ -953,7 +956,7 @@ function renderSportNews() {
     rotationTimers.sportnews = setInterval(() => {
       window.sportnewsStart = nextPageStart(window.sportnewsStart || 0, sportNewsItems.length, visible);
       renderSportNews();
-    }, rotationMs('sportnews'));
+    }, rotationMs('sportnews', slice.length));
   }
 }
 
@@ -1560,7 +1563,7 @@ function renderSports() {
     const showHeader = !!(favKey && favKey !== lastFav);
     lastFav = favKey;
     return `<div class="item sport-card${row.live ? ' sport-pinned' : ''}">${showHeader ? `<div class="sport-team">${row.fav.name} · ${row.fav.league.toUpperCase()}</div>` : ''}${line(row.game)}</div>`;
-  }).join('')}</div>${dotsHtml(pages.length, 1, page, 'sports')}`;
+  }).join('')}</div>${dotsHtml(pages.length, 1, page, 'sports', shown.length)}`;
   tightenIfOverflow(el, 'sports', renderSports);
   clearInterval(rotationTimers.sports);
   clearTimeout(rotationTimers.sportsWait);
@@ -1573,7 +1576,7 @@ function renderSports() {
         renderSports();
         el.classList.remove('fading');
       }, 200);
-    }, settings.rotationSeconds * 1000);
+    }, rotationMs('sports', shown.length));
   }
 }
 
@@ -2560,7 +2563,7 @@ function renderTech() {
     rotationTimers.tech = setInterval(() => {
       window.techStart = ((window.techStart || 0) + 1) % techItems.length;
       renderTech();
-    }, settings.rotationSeconds * 1000);
+    }, rotationMs('tech', slice.length));
   }
 }
 
