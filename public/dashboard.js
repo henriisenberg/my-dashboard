@@ -526,9 +526,9 @@ function nextPageStart(start, total, visible) {
 }
 
 function rotationMs(key, count) {
-  const byArticle = ['news', 'local', 'intl', 'sportnews', 'sports', 'tech'];
+  const byArticle = ['news', 'local', 'intl', 'sportnews', 'sports', 'tech', 'headlines'];
   if (byArticle.includes(key)) return Math.max(1, count || 1) * 15000;
-  const byRefresh = ['headlines', 'markets'];
+  const byRefresh = ['markets'];
   if (byRefresh.includes(key)) {
     const sec = parseInt(settings.widgets?.[key]?.refreshSeconds, 10);
     if (sec >= 5) return sec * 1000;
@@ -2609,7 +2609,7 @@ function renderHeadlines() {
     rotationTimers.headlines = setInterval(() => {
       window.headlineStart = ((window.headlineStart || 0) + 1) % headlineItems.length;
       renderHeadlines();
-    }, rotationMs('headlines'));
+    }, rotationMs('headlines', 1));
   }
 }
 
